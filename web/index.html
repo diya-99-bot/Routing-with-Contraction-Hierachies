@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mysuru Routing: Dijkstra vs A* vs CH</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  body { margin:0; font-family: system-ui, sans-serif; display:flex; height:100vh; }
+  #map { flex:1; }
+  #panel { width:320px; padding:16px; background:#111827; color:#e5e7eb; overflow:auto; }
+  .card { background:#1f2937; border-radius:8px; padding:10px; margin:10px 0; }
+  .card h3 { margin:0 0 6px; font-size:15px; }
+  .d { border-left:4px solid #ef4444 } .a { border-left:4px solid #f59e0b } .c { border-left:4px solid #22c55e }
+  button { padding:8px 12px; border:0; border-radius:6px; background:#3b82f6; color:#fff; cursor:pointer; }
+  label { display:block; margin:4px 0; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <h2>Routing Demo</h2>
+  <p>Click the map to set start, then destination.</p>
+  <label><input type="checkbox" id="showExp" checked> Show explored nodes</label>
+  <label><input type="radio" name="v" value="dijkstra" checked> Dijkstra</label>
+  <label><input type="radio" name="v" value="astar"> A*</label>
+  <label><input type="radio" name="v" value="ch"> Contraction Hierarchies</label>
+  <button onclick="reset()">Reset</button>
+  <div id="stats"></div>
+</div>
+<script>
+const map = L.map('map').setView([12.2958, 76.6394], 13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution:'© OpenStreetMap'}).addTo(map);
+let pts = [], layers = [], data = null;
+const colors = {dijkstra:'#ef4444', astar:'#f59e0b', ch:'#22c55e'};
+
+map.on('click', async e => {
+  if (pts.length >= 2) reset();
+  pts.push(e.latlng);
+  layers.push(L.marker(e.latlng).addTo(map));
+  if (pts.length === 2) {
+    const [s, t] = pts;
+    const r = await fetch(`/route?slat=${s.lat}&slon=${s.lng}&elat=${t.lat}&elon=${t.lng}`);
+    data = await r.json();
+    draw(); stats();
+  }
+});
+
+document.querySelectorAll('input').forEach(i => i.onchange = () => data && draw());
+
+function draw() {
+  layers.slice(2).forEach(l => map.removeLayer(l)); layers = layers.slice(0, 2);
+  const k = document.querySelector('input[name=v]:checked').value;
+  const d = data[k];
+  if (document.getElementById('showExp').checked)
+    d.explored.forEach(p => layers.push(L.circleMarker(p, {radius:2, color:colors[k], weight:0, fillOpacity:.5}).addTo(map)));
+  layers.push(L.polyline(d.path, {color:'#2563eb', weight:5}).addTo(map));
+}
+
+function stats() {
+  const row = (n, k, c) => `<div class="card ${c}"><h3>${n}</h3>
+    Time: ${data[k].timeUs.toFixed(0)} µs<br>Nodes settled: ${data[k].settled}<br>
+    Travel time: ${(data[k].seconds/60).toFixed(1)} min</div>`;
+  document.getElementById('stats').innerHTML =
+    row('Dijkstra','dijkstra','d') + row('A*','astar','a') + row('Contraction Hierarchies','ch','c');
+}
+function reset() { layers.forEach(l => map.removeLayer(l)); layers = []; pts = []; data = null;
+  document.getElementById('stats').innerHTML = ''; }
+</script>
+</body>
+</html>
